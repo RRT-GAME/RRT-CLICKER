@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>RRT-CLICKER</title>
+<style>
+  :root{
+    --bg:#030511;
+    --bg2:#0a0f24;
+    --neon1:#00f5ff;
+    --neon2:#ff00d4;
+    --neon3:#7cff00;
+    --text:#e6f1ff;
+    --muted:#7c8aa5;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;overscroll-behavior:none}
+  body{
+    background:
+      radial-gradient(1200px 800px at 50% -10%, #0f1b3d 0%, transparent 60%),
+      radial-gradient(800px 600px at 100% 0%, rgba(255,0,212,.15) 0%, transparent 50%),
+      radial-gradient(800px 600px at 0% 0%, rgba(0,245,255,.15) 0%, transparent 50%),
+      var(--bg);
+  }
+  .container{
+    max-width:980px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;min-height:100%;
+  }
+  h1{
+    margin:6px 0 14px;text-align:center;font-weight:900;letter-spacing:.08em;
+    font-size:clamp(36px,9vw,72px);line-height:1;
+    color:#fff;
+    text-shadow:0 0 8px var(--neon1),0 0 24px var(--neon1),0 0 48px var(--neon2),0 0 2px #fff;
+    animation:flicker 3s infinite;
+  }
+  @keyframes flicker{0%,19%,21%,23%,25%,54%,56%,100%{opacity:1}20%,24%,55%{opacity:.85}}
+
+  .mode-selector{display:flex;gap:10px;justify-content:center;margin:8px 0 16px}
+  .mode{
+    padding:10px 18px;border-radius:999px;border:1px solid rgba(0,245,255,.3);
+    background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
+    color:var(--text);font-weight:700;letter-spacing:.02em;cursor:pointer;
+    box-shadow:inset 0 0 12px rgba(0,245,255,.08),0 0 12px rgba(0,245,255,.08);
+    transition:.2s;backdrop-filter:blur(6px)
+  }
+  .mode.active{border-color:var(--neon1);box-shadow:0 0 16px rgba(0,245,255,.4),inset 0 0 16px rgba(0,245,255,.2);color:#fff}
+  .mode:disabled{opacity:.5;cursor:not-allowed}
+
+  .stats-board{
+    display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:10px 0 18px
+  }
+  @media(max-width:720px){.stats-board{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:480px){.stats-board{grid-template-columns:repeat(2,1fr)}}
+  .stat{
+    background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
+    border:1px solid rgba(124,138,165,.2);border-radius:14px;padding:10px 12px;
+    box-shadow:0 4px 20px rgba(0,0,0,.3),inset 0 0 20px rgba(0,245,255,.05);
+    text-align:center
+  }
+  .stat span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+  .stat strong{display:block;margin-top:4px;font-size:18px;font-weight:800;color:#fff;text-shadow:0 0 10px rgba(0,245,255,.3)}
+
+  .click-area{display:flex;justify-content:center;align-items:center;margin:18px 0 14px;position:relative}
+  #clicker{
+    position:relative;width:min(68vw,300px);height:min(68vw,300px);border-radius:50%;border:none;cursor:pointer;
+    background:radial-gradient(closest-side,#0b1433 60%,#050a1f 100%);
+    box-shadow:0 0 0 2px rgba(0,245,255,.25),0 0 40px rgba(0,245,255,.25),inset 0 0 40px rgba(255,0,212,.15),inset 0 0 80px rgba(0,0,0,.6);
+    transition:transform .07s ease;touch-action:none;user-select:none;
+  }
+  #clicker:active{transform:scale(.96)}
+  #clicker .ring{
+    position:absolute;inset:-10px;border-radius:50%;
+    background:conic-gradient(from 0deg,transparent 0deg,rgba(0,245,255,.6) 60deg,transparent 120deg,rgba(255,0,212,.6) 180deg,transparent 240deg,rgba(124,255,0,.6) 300deg,transparent 360deg);
+    filter:blur(8px);opacity:.7;animation:spin 6s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #click-text{
+    position:absolute;top:22%;left:0;right:0;text-align:center;font-weight:800;letter-spacing:.2em;color:#cfefff;opacity:.9;font-size:14px;text-shadow:0 0 12px rgba(0,245,255,.7)
+  }
+  #click-count-display{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(40px,12vw,64px);font-weight:900;color:#fff;text-shadow:0 0 20px rgba(0,245,255,.7),0 0 40px rgba(255,0,212,.4)
+  }
+  #clicker.pop{animation:pop .15s}
+  @keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.05)}100%{transform:scale(1)}}
+
+  .controls{display:flex;gap:10px;justify-content:center;margin:10px 0 16px;flex-wrap:wrap}
+  .btn{
+    padding:12px 22px;border-radius:12px;border:1px solid rgba(124,138,165,.3);background:#0b1230;color:#e6f1ff;font-weight:800;letter-spacing:.04em;cursor:pointer;
+    box-shadow:0 6px 20px rgba(0,0,0,.35),inset 0 0 12px rgba(255,255,255,.04);transition:.15s
+  }
+  .btn:hover{transform:translateY(-1px);box-shadow:0 10px 24px rgba(0,0,0,.45),0 0 16px rgba(0,245,255,.2)}
+  .btn.primary{border-color:rgba(0,245,255,.5);box-shadow:0 0 16px rgba(0,245,255,.25),inset 0 0 16px rgba(0,245,255,.12)}
+  .btn.danger{border-color:rgba(255,0,100,.5);box-shadow:0 0 16px rgba(255,0,100,.2),inset 0 0 16px rgba(255,0,100,.1)}
+  .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .hidden{display:none !important}
+
+  .live-stats{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:auto
+  }
+  @media(max-width:560px){.live-stats{grid-template-columns:repeat(2,1fr)}}
+  .live-stats > div{
+    background:rgba(255,255,255,.03);border:1px solid rgba(124,138,165,.18);border-radius:12px;padding:10px 12px;text-align:center
+  }
+  .live-stats label{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+  .live-stats span{display:block;margin-top:4px;font-size:20px;font-weight:800;color:#fff}
+
+  .footer-options{display:flex;gap:18px;justify-content:center;margin:14px 0 0;color:var(--muted);font-size:13px}
+  .toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+  .toggle input{accent-color:#00f5ff}
+
+  #toast{
+    position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#0b1433;border:1px solid rgba(0,245,255,.4);
+    color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 20px rgba(0,245,255,.25);
+    opacity:0;pointer-events:none;transition:.25s;z-index:50;max-width:90vw;text-align:center;font-weight:700
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  #confetti{position:fixed;inset:0;pointer-events:none;z-index:40}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>RRT-CLICKER</h1>
+
+  <div class="mode-selector">
+    <button id="mode15" class="mode active">15 Sekunden</button>
+    <button id="mode1m" class="mode">Bis 1.000.000</button>
+  </div>
+
+  <div class="stats-board">
+    <div class="stat"><span>Best 15s</span><strong id="stat-best15">0</strong></div>
+    <div class="stat"><span>Beste CPS</span><strong id="stat-cps">0,00</strong></div>
+    <div class="stat"><span>Best 1M Zeit</span><strong id="stat-best1m">--:--</strong></div>
+    <div class="stat"><span>Gesamt Klicks</span><strong id="stat-total">0</strong></div>
+    <div class="stat"><span>Läufe</span><strong id="stat-runs">0</strong></div>
+  </div>
+
+  <div class="click-area">
+    <button id="clicker" aria-label="Klicken">
+      <div class="ring"></div>
+      <span id="click-text">KLICK</span>
+      <span id="click-count-display">0</span>
+    </button>
+  </div>
+
+  <div class="controls">
+    <button id="startBtn" class="btn primary">START</button>
+    <button id="stopBtn" class="btn danger hidden">STOPP</button>
+    <button id="resetBtn" class="btn">RESET</button>
+  </div>
+
+  <div class="live-stats">
+    <div><label>Modus</label><span id="live-mode">15 Sekunden</span></div>
+    <div><label>Klicks</label><span id="live-clicks">0</span></div>
+    <div><label>Zeit</label><span id="live-time">15,000</span></div>
+    <div><label>CPS</label><span id="live-cps">0,00</span></div>
+  </div>
+
+  <div class="footer-options">
+    <label class="toggle"><input type="checkbox" id="soundToggle" checked> Sound</label>
+    <label class="toggle"><input type="checkbox" id="vibToggle" checked> Vibration</label>
+  </div>
+</div>
+
+<div id="toast"></div>
+<canvas id="confetti"></canvas>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const mode15Btn = $('mode15'), mode1mBtn = $('mode1m');
+  const startBtn = $('startBtn'), stopBtn = $('stopBtn'), resetBtn = $('resetBtn');
+  const clicker = $('clicker');
+  const liveMode = $('live-mode'), liveClicks = $('live-clicks'), liveTime = $('live-time'), liveCps = $('live-cps');
+  const clickCountDisplay = $('click-count-display');
+  const statBest15 = $('stat-best15'), statCps = $('stat-cps'), statBest1m = $('stat-best1m'), statTotal = $('stat-total'), statRuns = $('stat-runs');
+  const soundToggle = $('soundToggle'), vibToggle = $('vibToggle');
+  const toast = $('toast');
+
+  let mode = '15s'; // '15s' | '1m'
+  let running = false;
+  let clicks = 0;
+  let startTime = 0;
+  let elapsed = 0;
+  let timer = null;
+  let pointerDown = false;
+  let audioCtx = null;
+
+  const stats = {
+    best15: 0,
+    bestCPS15: 0,
+    bestTime1M: 0,
+    totalClicksLifetime: 0,
+    totalRuns: 0
+  };
+
+  // --- Storage ---
+  function loadStats(){
+    try{
+      stats.best15 = parseInt(localStorage.getItem('rrt_best15'))||0;
+      stats.bestCPS15 = parseFloat(localStorage.getItem('rrt_bestCPS15'))||0;
+      stats.bestTime1M = parseInt(localStorage.getItem('rrt_best1M'))||0;
+      stats.totalClicksLifetime = parseInt(localStorage.getItem('rrt_totalClicks'))||0;
+      stats.totalRuns = parseInt(localStorage.getItem('rrt_totalRuns'))||0;
+    }catch(e){}
+    updateStatsBoard();
+  }
+  function saveStats(){
+    try{
+      localStorage.setItem('rrt_best15', stats.best15);
+      localStorage.setItem('rrt_bestCPS15', stats.bestCPS15);
+      localStorage.setItem('rrt_best1M', stats.bestTime1M);
+      localStorage.setItem('rrt_totalClicks', stats.totalClicksLifetime);
+      localStorage.setItem('rrt_totalRuns', stats.totalRuns);
+    }catch(e){}
+  }
+
+  function fmtInt(n){ return n.toLocaleString('de-DE'); }
+  function fmtCPS(n){ return n.toFixed(2).replace('.',','); }
+  function fmtTime(ms, modeType){
+    if(modeType==='15s'){
+      return (ms/1000).toFixed(3).replace('.',',');
+    }else{
+      const total = Math.max(0, Math.floor(ms));
+      const m = Math.floor(total/60000);
+      const s = Math.floor((total%60000)/1000);
+      const ms3 = total%1000;
+      return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},${String(ms3).padStart(3,'0')}`;
+    }
+  }
+
+  function updateStatsBoard(){
+    statBest15.textContent = fmtInt(stats.best15);
+    statCps.textContent = fmtCPS(stats.bestCPS15);
+    statBest1m.textContent = stats.bestTime1M ? fmtTime(stats.bestTime1M,'1m') : '--:--';
+    statTotal.textContent = fmtInt(stats.totalClicksLifetime);
+    statRuns.textContent = fmtInt(stats.totalRuns);
+  }
+
+  function setMode(m){
+    if(running){ showToast('Erst STOPP drücken'); return; }
+    mode = m;
+    mode15Btn.classList.toggle('active', m==='15s');
+    mode1mBtn.classList.toggle('active', m==='1m');
+    liveMode.textContent = m==='15s' ? '15 Sekunden' : 'Bis 1.000.000';
+    liveTime.textContent = m==='15s' ? '15,000' : '00:00,000';
+    clicks=0; elapsed=0; updateLive();
+  }
+
+  function initAudio(){
+    if(audioCtx || !soundToggle.checked) return;
+    try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
+  }
+  function beep(freq=800, dur=0.04, vol=0.05){
+    if(!soundToggle.checked || !audioCtx) return;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type='square'; o.frequency.value=freq;
+    g.gain.value=vol;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+dur);
+  }
+
+  function vibrate(ms){ if(vibToggle.checked && navigator.vibrate) navigator.vibrate(ms); }
+
+  function showToast(msg){
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(showToast.t);
+    showToast.t = setTimeout(()=>toast.classList.remove('show'), 2200);
+  }
+
+  function updateLive(){
+    liveClicks.textContent = fmtInt(clicks);
+    clickCountDisplay.textContent = fmtInt(clicks);
+    if(mode==='15s'){
+      const remaining = Math.max(0,15000 - elapsed);
+      liveTime.textContent = fmtTime(remaining,'15s');
+    }else{
+      liveTime.textContent = fmtTime(elapsed,'1m');
+    }
+    const cps = elapsed>0 ? clicks/(elapsed/1000) : 0;
+    liveCps.textContent = fmtCPS(cps);
+  }
+
+  function startGame(){
+    if(running) return;
+    initAudio();
+    running = true;
+    clicks = 0;
+    elapsed = 0;
+    startTime = performance.now();
+    startBtn.disabled = true;
+    stopBtn.classList.remove('hidden');
+    mode15Btn.disabled = true; mode1mBtn.disabled = true;
+    beep(600,0.06,0.06); beep(900,0.06,0.04);
+    vibrate(20);
+    timer = setInterval(tick, 16);
+    updateLive();
+    showToast(mode==='15s' ? 'Los geht’s – 15 Sekunden!' : 'Los geht’s – bis 1.000.000!');
+  }
+
+  function tick(){
+    const now = performance.now();
+    elapsed = now - startTime;
+    if(mode==='15s'){
+      if(elapsed >= 15000){
+        elapsed = 15000;
+        updateLive();
+        finish15(false);
+      }else{
+        updateLive();
+      }
+    }else{
+      updateLive();
+      if(clicks >= 1000000){
+        finish1M(true);
+      }
+    }
+  }
+
+  function registerClick(){
+    if(!running) return;
+    clicks++;
+    stats.totalClicksLifetime++;
+    statTotal.textContent = fmtInt(stats.totalClicksLifetime);
+    updateLive();
+    clicker.classList.remove('pop'); void clicker.offsetWidth; clicker.classList.add('pop');
+    beep(750 + Math.random()*150,0.025,0.04);
+    vibrate(8);
+    if(mode==='1m' && clicks >= 1000000){
+      finish1M(true);
+    }
+  }
+
+  function finish15(stopped){
+    if(!running && !stopped) return;
+    running = false;
+    clearInterval(timer); timer=null;
+    startBtn.disabled=false; stopBtn.classList.add('hidden');
+    mode15Btn.disabled=false; mode1mBtn.disabled=false;
+    stats.totalRuns++;
+    const cps = clicks/15;
+    let newRecord = false;
+    if(clicks > stats.best15){ stats.best15 = clicks; newRecord=true; }
+    if(cps > stats.bestCPS15){ stats.bestCPS15 = cps; newRecord=true; }
+    saveStats(); updateStatsBoard();
+    beep(500,0.08,0.06); beep(800,0.12,0.05);
+    vibrate([30,40,30]);
+    if(newRecord) launchConfetti();
+    showToast(stopped ? `Lauf gestoppt – ${fmtInt(clicks)} Klicks` : `Fertig! ${fmtInt(clicks)} Klicks – ${fmtCPS(cps)} CPS`);
+  }
+
+  function finish1M(completed){
+    if(!running) return;
+    running = false;
+    clearInterval(timer); timer=null;
+    startBtn.disabled=false; stopBtn.classList.add('hidden');
+    mode15Btn.disabled=false; mode1mBtn.disabled=false;
+    stats.totalRuns++;
+    let newRecord=false;
+    if(completed){
+      if(stats.bestTime1M===0 || elapsed < stats.bestTime1M){ stats.bestTime1M = Math.floor(elapsed); newRecord=true; }
+      saveStats(); updateStatsBoard();
+      beep(700,0.07,0.06); beep(1000,0.12,0.06); beep(1300,0.15,0.05);
+      vibrate([20,30,40,50]);
+      launchConfetti();
+      showToast(`G E S C H A F F T ! 1.000.000 in ${fmtTime(elapsed,'1m')}`);
+    }
+  }
+
+  function stopCurrent(){
+    if(!running) return;
+    const wasMode = mode;
+    if(wasMode==='15s'){
+      // beende wie bei 15s, aber als gestoppt
+      running=false; clearInterval(timer); timer=null;
+      startBtn.disabled=false; stopBtn.classList.add('hidden');
+      mode15Btn.disabled=false; mode1mBtn.disabled=false;
+      stats.totalRuns++;
+      const cps = elapsed>0 ? clicks/(elapsed/1000) : 0;
+      let newRecord=false;
+      if(clicks > stats.best15){ stats.best15 = clicks; newRecord=true; }
+      if(cps > stats.bestCPS15){ stats.bestCPS15 = cps; newRecord=true; }
+      saveStats(); updateStatsBoard();
+      beep(400,0.06,0.05);
+      vibrate(15);
+      if(newRecord) launchConfetti();
+      showToast('Lauf gestoppt');
+    }else{
+      running=false; clearInterval(timer); timer=null;
+      startBtn.disabled=false; stopBtn.classList.add('hidden');
+      mode15Btn.disabled=false; mode1mBtn.disabled=false;
+      stats.totalRuns++;
+      saveStats(); updateStatsBoard();
+      beep(350,0.06,0.05);
+      vibrate(15);
+      showToast(`Lauf gestoppt bei ${fmtInt(clicks)} Klicks nach ${fmtTime(elapsed,'1m')} – abgebrochen`);
+    }
+    updateLive();
+  }
+
+  function resetGame(){
+    const wasRunning = running;
+    running=false; if(timer) clearInterval(timer); timer=null;
+    clicks=0; elapsed=0; startTime=0;
+    startBtn.disabled=false; stopBtn.classList.add('hidden');
+    mode15Btn.disabled=false; mode1mBtn.disabled=false;
+    updateLive();
+    showToast(wasRunning ? 'Zurückgesetzt' : 'Bereit');
+  }
+
+  // Events
+  mode15Btn.onclick = ()=>setMode('15s');
+  mode1mBtn.onclick = ()=>setMode('1m');
+  startBtn.onclick = startGame;
+  stopBtn.onclick = stopCurrent;
+  resetBtn.onclick = resetGame;
+
+  clicker.addEventListener('pointerdown', e=>{
+    e.preventDefault();
+    if(pointerDown) return;
+    pointerDown=true;
+    initAudio();
+    registerClick();
+  });
+  window.addEventListener('pointerup', ()=>{pointerDown=false});
+  window.addEventListener('pointercancel', ()=>{pointerDown=false});
+  clicker.addEventListener('contextmenu', e=>e.preventDefault());
+
+  // Keyboard space
+  window.addEventListener('keydown', e=>{
+    if(e.code==='Space'){ e.preventDefault(); if(!pointerDown){ pointerDown=true; registerClick(); } }
+  });
+  window.addEventListener('keyup', e=>{ if(e.code==='Space') pointerDown=false; });
+
+  // Confetti
+  const confetti = $('confetti'), ctx = confetti.getContext('2d');
+  function resize(){ confetti.width = innerWidth; confetti.height = innerHeight; }
+  addEventListener('resize', resize); resize();
+  function launchConfetti(){
+    const particles = [];
+    const colors = ['#00f5ff','#ff00d4','#7cff00','#ffffff'];
+    for(let i=0;i<200;i++){
+      particles.push({
+        x: innerWidth/2 + (Math.random()-0.5)*200,
+        y: innerHeight*0.3,
+        vx: (Math.random()-0.5)*8,
+        vy: -Math.random()*8 -2,
+        s: 4+Math.random()*6,
+        c: colors[Math.floor(Math.random()*colors.length)],
+        rot: Math.random()*Math.PI,
+        vr: (Math.random()-0.5)*0.3
+      });
+    }
+    let start = performance.now();
+    function frame(t){
+      ctx.clearRect(0,0,confetti.width,confetti.height);
+      particles.forEach(p=>{
+        p.x+=p.vx; p.y+=p.vy; p.vy+=0.18; p.vx*=0.99; p.rot+=p.vr;
+        ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+        ctx.fillStyle=p.c; ctx.globalAlpha=0.9;
+        ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s);
+        ctx.restore();
+      });
+      if(t-start < 2800) requestAnimationFrame(frame); else ctx.clearRect(0,0,confetti.width,confetti.height);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // Init
+  loadStats();
+  setMode('15s');
+  updateLive();
+
+  // Prevent double-tap zoom on iOS
+  let lastTouch=0;
+  document.addEventListener('touchend', e=>{ const now=Date.now(); if(now-lastTouch<300) e.preventDefault(); lastTouch=now; }, {passive:false});
+})();
